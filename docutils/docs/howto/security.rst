@@ -67,6 +67,13 @@ The "include_" directive and the other directives' file insertion
 features can be disabled by setting "file_insertion_enabled_" to
 "false__".
 
+For programmatic publishing of untrusted or multi-tenant content, the
+``verified_inputs`` setting additionally restricts "include_" and
+"csv-table_" file expansion to a fixed, SHA-256-verified manifest
+inside a trusted root directory with a byte budget.  See
+`Verified Inputs for Includes <verified-inputs.html>`__ for the API
+and semantics.
+
 __ ../user/config.html#configuration-file-syntax
 .. _reStructuredText directives: ../ref/rst/directives.html
 .. _include: ../ref/rst/directives.html#include

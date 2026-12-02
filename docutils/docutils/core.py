@@ -24,7 +24,8 @@ import sys
 import warnings
 
 from docutils import (__version__, __version_details__, SettingsSpec,
-                      io, utils, readers, parsers, writers)
+                      io, utils, readers, parsers, writers,
+                      verified_inputs)
 from docutils.frontend import OptionParser
 from docutils.readers import doctree
 
@@ -175,6 +176,15 @@ class Publisher:
             self.get_settings(settings_spec=settings_spec,
                               config_section=config_section,
                               **defaults)
+            if (settings_overrides
+                    and isinstance(settings_overrides.get(
+                        'record_dependencies'), utils.DependencyList)):
+                # Configuration-file merging can replace an explicitly
+                # supplied DependencyList with the empty placeholder
+                # created by frontend.Values; an explicit programmatic
+                # recorder must stay the one receiving dependencies.
+                self.settings.record_dependencies = (
+                    settings_overrides['record_dependencies'])
 
     def process_command_line(self, argv=None, usage=None, description=None,
                              settings_spec=None, config_section=None,
@@ -259,11 +269,15 @@ class Publisher:
         `self.writer`'s output.
         """
         exit_ = None
+        verified_guard = None
         try:
             if self.settings is None:
                 self.process_command_line(
                     argv, usage, description, settings_spec, config_section,
                     **(settings_overrides or {}))
+            # Fix the verified-input manifest for this publish and isolate
+            # dependency recording until the document is built successfully.
+            verified_guard = verified_inputs.begin_round(self.settings)
             self.set_io()
             self.prompt()
             self.document = self.reader.read(self.source, self.parser,
@@ -271,6 +285,8 @@ class Publisher:
             self.apply_transforms()
             output = self.writer.write(self.document, self.destination)
             self.writer.assemble_parts()
+            if verified_guard is not None:
+                verified_inputs.finish_round(self.settings, verified_guard)
         except SystemExit as error:
             exit_ = True
             exit_status = error.code

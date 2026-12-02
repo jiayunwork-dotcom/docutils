@@ -15,7 +15,7 @@ from urllib.request import urlopen
 from urllib.error import URLError
 import warnings
 
-from docutils import nodes, statemachine
+from docutils import nodes, statemachine, verified_inputs
 from docutils.io import FileInput, StringInput
 from docutils.parsers.rst import Directive
 from docutils.parsers.rst import directives
@@ -324,6 +324,11 @@ class CSVTable(Table):
         settings = self.state.document.settings
         encoding = self.options.get('encoding', settings.input_encoding)
         error_handler = settings.input_encoding_error_handler
+        guard = verified_inputs.guard_for(settings)
+        if guard is not None and 'url' in self.options:
+            raise ValueError(
+                'the "url" option of the "csv-table" directive is not '
+                'allowed when the "verified_inputs" setting is active')
         if self.content:
             # CSV data is from directive content.
             if 'file' in self.options or 'url' in self.options:
@@ -343,23 +348,36 @@ class CSVTable(Table):
                     nodes.literal_block(self.block_text, self.block_text),
                     line=self.lineno)
                 raise SystemMessagePropagation(error)
-            source = adapt_path(self.options['file'],
-                                self.state.document.current_source,
-                                settings.root_prefix)
-            try:
-                csv_file = FileInput(source_path=source,
-                                     encoding=encoding,
-                                     error_handler=error_handler)
-                csv_data = csv_file.read().splitlines()
-            except OSError as error:
-                severe = self.reporter.severe(
-                    'Problems with "%s" directive path:\n%s.'
-                    % (self.name, error),
-                    nodes.literal_block(self.block_text, self.block_text),
-                    line=self.lineno)
-                raise SystemMessagePropagation(severe)
+            if guard is not None:
+                # Verified-input mode: resolve relative to the file
+                # containing this directive and use only hash-checked bytes.
+                line_source, _line_number = \
+                    self.state_machine.get_source_and_line(self.lineno)
+                containing_source = (line_source
+                                      or self.state.document.current_source)
+                source, raw = guard.load(containing_source,
+                                         self.options['file'])
+                csv_text = verified_inputs.decode_verified(
+                    raw, encoding, error_handler)
+                csv_data = csv_text.splitlines()
             else:
-                settings.record_dependencies.add(source)
+                source = adapt_path(self.options['file'],
+                                    self.state.document.current_source,
+                                    settings.root_prefix)
+                try:
+                    csv_file = FileInput(source_path=source,
+                                         encoding=encoding,
+                                         error_handler=error_handler)
+                    csv_data = csv_file.read().splitlines()
+                except OSError as error:
+                    severe = self.reporter.severe(
+                        'Problems with "%s" directive path:\n%s.'
+                        % (self.name, error),
+                        nodes.literal_block(self.block_text, self.block_text),
+                        line=self.lineno)
+                    raise SystemMessagePropagation(severe)
+                else:
+                    settings.record_dependencies.add(source)
         elif 'url' in self.options:
             source = self.options['url']
             try:

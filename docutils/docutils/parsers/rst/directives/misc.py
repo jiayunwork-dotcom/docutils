@@ -14,7 +14,8 @@ from pathlib import Path
 from urllib.request import urlopen
 from urllib.error import URLError
 
-from docutils import frontend, io, nodes, statemachine, utils
+from docutils import (frontend, io, nodes, statemachine, utils,
+                      verified_inputs)
 from docutils.parsers.rst import Directive, convert_directive_function
 from docutils.parsers.rst import directives, roles, states
 from docutils.parsers.rst.directives.body import CodeBlock, NumberLines
@@ -86,6 +87,9 @@ class Include(Directive):
                              self.options.get('end-line', None),
                              self.options.get('start-after', None),
                              self.options.get('end-before', None))
+        guard = verified_inputs.guard_for(settings)
+        if guard is not None:
+            return self.run_verified(guard)
         path = directives.path(self.arguments[0])
         if path.startswith('<') and path.endswith('>'):
             path = '/' + path[1:-1]
@@ -108,31 +112,44 @@ class Include(Directive):
         self.insert_into_input_lines(inputstring)
         return []
 
-    def read_file(self, path: StrPath) -> str:
-        """Read text file at `path`. Clip and return content.
+    def directive_source(self) -> str | None:
+        """Return the source label of the line carrying this directive.
 
-        Provisional.
+        This is the file containing the directive (the main document
+        for top-level directives, or a previously included file for
+        nested ones).
         """
+        line_source, _line_number = \
+            self.state_machine.get_source_and_line(self.lineno)
+        return line_source or self.state.document.current_source
+
+    def run_verified(self,
+                     guard: verified_inputs.VerifiedInputGuard) -> list:
+        """Include a file whose raw bytes were verified by `guard`."""
+        if 'parser' in self.options:
+            raise ValueError(
+                'the "parser" option of the "include" directive is not '
+                'allowed when the "verified_inputs" setting is active')
+        name = directives.path(self.arguments[0])
+        key, raw = guard.load(self.directive_source(), name)
         encoding = self.options.get('encoding', self.settings.input_encoding)
         error_handler = self.settings.input_encoding_error_handler
-        try:
-            include_file = io.FileInput(source_path=path,
-                                        encoding=encoding,
-                                        error_handler=error_handler)
-        except UnicodeEncodeError:
-            raise self.error(f'Problems with "{self.name}" directive path:\n'
-                             f'Cannot encode input file path "{path}" '
-                             '(wrong locale?).')
-        except OSError as error:
-            raise self.error(f'Problems with "{self.name}" directive path:\n'
-                             f'{io.error_string(error)}.')
-        else:
-            self.settings.record_dependencies.add(path)
-        try:
-            text = include_file.read()
-        except UnicodeError as error:
-            raise self.error(f'Problem with "{self.name}" directive:\n'
-                             + io.error_string(error))
+        inputstring = verified_inputs.decode_verified(
+            raw, encoding, error_handler)
+        inputstring = self.clip_text(inputstring)
+        # Use the normalized root-relative POSIX key as the source label,
+        # so nested directives resolve relative to the included file.
+        self.options['source'] = key
+
+        if 'literal' in self.options:
+            return self.as_literal_block(inputstring)
+        if 'code' in self.options:
+            return self.as_code_block(inputstring)
+        self.insert_into_input_lines(inputstring)
+        return []
+
+    def clip_text(self, text: str) -> str:
+        """Clip included text according to the line/text match options."""
         # Clip to-be-included content
         startline, endline, starttext, endtext = self.clip_options
         if startline or (endline is not None):
@@ -165,6 +182,33 @@ class Include(Directive):
                                  f'"{self.name}" directive:\nText not found.')
             text = text[:before_index]
         return text
+
+    def read_file(self, path: StrPath) -> str:
+        """Read text file at `path`. Clip and return content.
+
+        Provisional.
+        """
+        encoding = self.options.get('encoding', self.settings.input_encoding)
+        error_handler = self.settings.input_encoding_error_handler
+        try:
+            include_file = io.FileInput(source_path=path,
+                                        encoding=encoding,
+                                        error_handler=error_handler)
+        except UnicodeEncodeError:
+            raise self.error(f'Problems with "{self.name}" directive path:\n'
+                             f'Cannot encode input file path "{path}" '
+                             '(wrong locale?).')
+        except OSError as error:
+            raise self.error(f'Problems with "{self.name}" directive path:\n'
+                             f'{io.error_string(error)}.')
+        else:
+            self.settings.record_dependencies.add(path)
+        try:
+            text = include_file.read()
+        except UnicodeError as error:
+            raise self.error(f'Problem with "{self.name}" directive:\n'
+                             + io.error_string(error))
+        return self.clip_text(text)
 
     def as_literal_block(self, text: str) -> list[nodes.literal_block]:
         """Return list with literal_block containing `text`.
@@ -306,6 +350,12 @@ class Raw(Directive):
             or (not settings.file_insertion_enabled
                 and ('file' in self.options or 'url' in self.options))):
             raise self.warning('"%s" directive disabled.' % self.name)
+        if (verified_inputs.guard_for(settings) is not None
+                and ('file' in self.options or 'url' in self.options)):
+            raise ValueError(
+                'external content ("file" or "url" option) of the "raw" '
+                'directive is not allowed when the "verified_inputs" '
+                'setting is active')
         attributes = {'format': ' '.join(self.arguments[0].lower().split())}
         encoding = self.options.get('encoding', settings.input_encoding)
         error_handler = settings.input_encoding_error_handler
