@@ -43,6 +43,15 @@ General Docutils Options
 --strip-class=<class>   Remove all classes="<class>" attributes from elements
                         in the document tree. Warning: potentially dangerous;
                         use with caution. (Multiple-use option.)
+--public-substitutions  Enable the public release substitution path: strip
+                        elements with classes in "strip_elements_with_classes"
+                        before resolving substitution references, using only
+                        retained definitions and strict unique name matching.
+                        Programmatic overrides must be a boolean; the default
+                        (disabled) keeps the legacy behaviour.
+--no-public-substitutions
+                        Disable the public release substitution path.
+                        (default)
 --report=<level>, -r <level>
                         Report system messages at or higher than <level>:
                         "info" or "1", "warning"/"2" (default), "error"/"3",

@@ -186,6 +186,8 @@ Instructions for Developers
 
 * `Deploying Docutils Securely <howto/security.html>`__
 * `Verified Inputs for Includes <howto/verified-inputs.html>`__
+* `Publishing a Public Version with Internal Content Stripped
+  <howto/public-substitutions.html>`__
 * `Inside A Docutils Command-Line Front-End Tool <howto/cmdline-tool.html>`__
 * `Runtime Settings Processing <dev/runtime-settings-processing.html>`__
 * `Writing HTML (CSS) Stylesheets for Docutils

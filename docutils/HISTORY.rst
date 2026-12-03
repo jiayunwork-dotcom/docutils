@@ -14,6 +14,34 @@
 .. contents::
 
 
+Release 0.24 (unreleased)
+=========================
+
+* docutils/core.py, docutils/frontend.py, docutils/nodes.py,
+  docutils/readers/standalone.py, docutils/transforms/references.py,
+  docutils/transforms/public_substitutions.py (new):
+
+  - Add the opt-in ``public_substitutions`` boolean setting (default
+    ``False``) for the public release path together with
+    ``strip_elements_with_classes``.  When enabled, class-marked
+    elements (with descendants, classes declared on the container or
+    attached via the ``class`` directive) are removed before
+    substitution resolution.  References in the retained title and
+    body are resolved only from retained substitution definitions,
+    with whitespace-normalized names, exact-first then
+    case-insensitive matching and a unique selected group; nested
+    chains use the same rules and missing, ambiguous or circular
+    chains raise ``ValueError`` from both ``publish_doctree`` and
+    ``publish_parts``.  Parse-time duplicate substitution diagnostics
+    are suppressed in this mode, so internal same-name definitions
+    cannot influence the selection or write duplicate-name messages
+    to the caller's ``warning_stream`` or remain in the public tree
+    and HTML.  Non-boolean override values raise ``ValueError``;
+    with the setting disabled the previous behavior is unchanged.
+    See ``docs/howto/public-substitutions.rst`` and
+    ``test/test_transforms/test_public_substitutions.py``.
+
+
 Release 0.23 (2026-05-27)
 =========================
 

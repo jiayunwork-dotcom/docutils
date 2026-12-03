@@ -11,7 +11,8 @@ from __future__ import annotations
 __docformat__ = 'reStructuredText'
 
 from docutils import frontend, readers
-from docutils.transforms import frontmatter, references, misc
+from docutils.transforms import (frontmatter, misc, public_substitutions,
+                                 references)
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ class Reader(readers.Reader):
 
     def get_transforms(self) -> list[type[Transform]]:
         return super().get_transforms() + [
+            public_substitutions.PublicSubstitutions,
             references.Substitutions,
             references.SectionIDs,
             references.PropagateTargets,

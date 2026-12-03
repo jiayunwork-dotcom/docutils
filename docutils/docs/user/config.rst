@@ -550,6 +550,63 @@ setting using a colon as delimiter, e.g.
           (hidden, intended mainly for programmatic use).
 
 
+public_substitutions
+--------------------
+
+Enable the strict **public release** substitution path, intended for
+publishing a public version of a document that keeps internal content
+in class-marked subtrees.  It is used together with
+strip_elements_with_classes_:
+
+.. code:: python
+
+   public_opts = {
+       "strip_elements_with_classes": ["internal"],
+       "public_substitutions": True,
+   }
+   doctree = publish_doctree(rst, settings_overrides=public_opts)
+   parts = publish_parts(rst, settings_overrides=public_opts,
+                         writer="html5")
+
+When enabled, matching elements are removed together with all their
+descendants *before* substitution resolution (the class may be declared
+on the container itself or attached with the ``class`` directive,
+including the form that applies it to the next element).  Substitution
+references in the retained title and body are then resolved using only
+the substitution definitions that remain in the document tree; a
+definition written after the referencing text is found as well.
+
+Names are normalized by removing leading and trailing whitespace and
+collapsing every run of internal whitespace to a single space.  An
+exact, case-sensitive match is preferred; only when there is no exact
+match is case-insensitive matching attempted.  The group selected by
+either step must contain exactly one definition.  Nested references
+follow the same rules.  A reference chain that cannot be found, matches
+more than one definition, or loops back to the same definition raises
+`ValueError` from both `publish_doctree` and `publish_parts`.
+References that are not used directly or indirectly by the retained
+title and body are not checked.
+
+Duplicate-name diagnostics for substitution definitions inside removed
+subtrees are suppressed: they are no longer written to warning_stream_
+during parsing (before stripping), and no duplicate-name system
+messages remain in the public document tree or HTML output.  Internal
+same-name definitions, wherever they are placed, therefore cannot
+influence the public selection.  Each publish call judges selection
+and stripping from its own input.
+
+The value must be an actual boolean (``True`` or ``False``); a string,
+integer or other value raises `ValueError`.  The default is disabled,
+which keeps the legacy substitution resolution and diagnostics
+unchanged.
+
+See `Publishing a public version with internal content stripped
+<../howto/public-substitutions.html>`__ for a step-by-step guide.
+
+:Default: ``False`` (disabled).
+:Options: ``--public-substitutions``, ``--no-public-substitutions``.
+
+
 record_dependencies
 -------------------
 

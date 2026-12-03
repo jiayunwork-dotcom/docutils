@@ -26,7 +26,7 @@ import warnings
 from docutils import (__version__, __version_details__, SettingsSpec,
                       io, utils, readers, parsers, writers,
                       verified_inputs)
-from docutils.frontend import OptionParser
+from docutils.frontend import OptionParser, validate_strict_boolean
 from docutils.readers import doctree
 
 TYPE_CHECKING = False
@@ -170,6 +170,14 @@ class Publisher:
                                       settings_overrides,
                                       config_section) -> None:
         if self.settings is None:
+            # The public-substitution release switch is an explicit
+            # boolean contract for the programmatic publish path;
+            # reject strings/integers before any parsing or output.
+            if (settings_overrides is not None
+                    and 'public_substitutions' in settings_overrides):
+                validate_strict_boolean(
+                    'public_substitutions',
+                    settings_overrides['public_substitutions'])
             defaults = settings_overrides.copy() if settings_overrides else {}
             # Propagate exceptions by default when used programmatically:
             defaults.setdefault('traceback', True)
@@ -270,6 +278,14 @@ class Publisher:
         """
         exit_ = None
         verified_guard = None
+        if self.settings is not None:
+            # Enforce the strict boolean contract of the opt-in public
+            # release switch for pre-built settings objects as well;
+            # programmatic ``settings_overrides`` are validated earlier
+            # in ``process_programmatic_settings``.
+            validate_strict_boolean(
+                'public_substitutions',
+                getattr(self.settings, 'public_substitutions', False))
         try:
             if self.settings is None:
                 self.process_command_line(

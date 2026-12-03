@@ -35,8 +35,8 @@ Option callbacks:
 Setting validators:
   `validate_encoding()`, `validate_encoding_error_handler()`,
   `validate_encoding_and_error_handler()`,
-  `validate_boolean()`, `validate_ternary()`,
-  `validate_nonnegative_int()`, `validate_threshold()`,
+  `validate_boolean()`, `validate_strict_boolean()`,
+  `validate_ternary()`, `validate_nonnegative_int()`, `validate_threshold()`,
   `validate_colon_separated_string_list()`,
   `validate_comma_separated_list()`,
   `validate_url_trailing_slash()`,
@@ -226,6 +226,33 @@ def validate_boolean(setting: str | bool,
         return OptionParser.booleans[value.strip().lower()]
     except KeyError:
         raise LookupError('unknown boolean value: "%s"' % value)
+
+
+def validate_strict_boolean(setting: str | bool,
+                            value: str | None = None,
+                            option_parser: OptionParser | None = None,
+                            config_parser: ConfigParser | None = None,
+                            config_section: str | None = None,
+                            ) -> bool:
+    """Check a boolean setting that only accepts actual `bool` values.
+
+    Unlike `validate_boolean`, string forms such as ``"true"`` or
+    ``"yes"`` and integer values such as ``1`` are rejected with a
+    `ValueError`.  This is used for the programmatic
+    ``settings_overrides`` entry point of the ``public_substitutions``
+    release switch, where the caller is expected to pass ``True`` or
+    ``False``.
+
+    All arguments except `value` are ignored (kept for compatibility
+    with the option validator call convention).
+    """
+    if value is None:
+        value = setting
+    if isinstance(value, bool):
+        return value
+    raise ValueError(
+        f'the "{setting}" setting must be a boolean (True or False); '
+        f'got {type(value).__name__}: {value!r}')
 
 
 def validate_ternary(setting: str | bool,
@@ -766,6 +793,17 @@ class OptionParser(optparse.OptionParser, docutils.SettingsSpec):
           ['--strip-class'],
           {'action': 'append', 'dest': 'strip_classes',
            'metavar': '<class>', 'validator': validate_strip_class}),
+         ('Enable the public release substitution path: strip elements '
+          'with classes in "strip_elements_with_classes" before resolving '
+          'substitution references, using only retained definitions and '
+          'strict unique name matching.  Programmatic overrides must be '
+          'a boolean; the default (disabled) keeps the legacy behaviour.',
+          ['--public-substitutions'],
+          {'action': 'store_true', 'dest': 'public_substitutions',
+           'default': False, 'validator': validate_boolean}),
+         ('Disable the public release substitution path. (default)',
+          ['--no-public-substitutions'],
+          {'action': 'store_false', 'dest': 'public_substitutions'}),
          ('Report system messages at or higher than <level>: "info" or "1", '
           '"warning"/"2" (default), "error"/"3", "severe"/"4", "none"/"5"',
           ['--report', '-r'], {'choices': threshold_choices, 'default': 2,

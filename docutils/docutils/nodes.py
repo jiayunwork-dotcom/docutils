@@ -2244,7 +2244,17 @@ class document(Root, Element):
                               msgnode: Element | None = None,
                               ) -> None:
         name = whitespace_normalize_name(def_name)
-        if name in self.substitution_defs:
+        # In the public release path, class-marked definitions are removed
+        # before substitution resolution and the strict resolver reports
+        # ambiguous chains as ValueError.  Do not emit the legacy
+        # duplicate-name error (which is written to warning_stream during
+        # parsing, before stripping) or mutate the older definition's
+        # names: the public resolver builds its own registry from the
+        # retained tree and needs all declared names for multiplicity
+        # checks.
+        public_substitutions = getattr(
+            self.settings, 'public_substitutions', False)
+        if name in self.substitution_defs and not public_substitutions:
             msg = self.reporter.error(
                       'Duplicate substitution definition name: "%s".' % name,
                       base_node=subdef)

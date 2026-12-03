@@ -697,6 +697,14 @@ class Substitutions(Transform):
     `docutils.transforms.frontmatter.DocTitle` and others."""
 
     def apply(self):
+        if getattr(self.document.settings, 'public_substitutions', False):
+            # The public release path strips class-marked subtrees and
+            # resolves substitutions with the strict unique-match rules
+            # in `public_substitutions.PublicSubstitutions` (priority
+            # 215, which runs first).  The legacy global registry would
+            # still see definitions removed with their classed subtree
+            # and would emit duplicate-name diagnostics, so skip it.
+            return
         defs = self.document.substitution_defs
         normed = self.document.substitution_names
         nested = {}
